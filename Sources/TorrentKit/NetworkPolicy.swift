@@ -76,16 +76,28 @@ public final class NetworkPolicy: @unchecked Sendable {
 
     /// Die erzwungene Schnittstelle, solange sie verfügbar ist.
     public var interface: NWInterface? {
-        guard let n = interfaceName else { return nil }
-        return availableInterfaces.first { $0.name == n }
+        try? resolvedInterface()
     }
 
     /// Schnittstelle erzwungen, aber nicht verbunden → keine Verbindung erlaubt.
-    public var isBlocked: Bool { interfaceName != nil && interface == nil }
+    public var isBlocked: Bool {
+        do { _ = try resolvedInterface(); return false }
+        catch { return true }
+    }
+
+    /// Ein Snapshot unterscheidet freie Routen von einer fehlenden Pflichtschnittstelle.
+    func resolvedInterface() throws -> NWInterface? {
+        lock.lock(); defer { lock.unlock() }
+        guard let name else { return nil }
+        guard let interface = path?.availableInterfaces.first(where: { $0.name == name }) else {
+            throw HTTPClient.HTTPError(message: String(localized: "VPN-Schutz: Schnittstelle nicht verbunden", bundle: .main))
+        }
+        return interface
+    }
 
     /// Fügt die erzwungene Schnittstelle zu den Parametern hinzu.
-    public func parameters(_ base: NWParameters) -> NWParameters {
-        if let i = interface { base.requiredInterface = i }
+    public func parameters(_ base: NWParameters) throws -> NWParameters {
+        if let i = try resolvedInterface() { base.requiredInterface = i }
         return base
     }
 }

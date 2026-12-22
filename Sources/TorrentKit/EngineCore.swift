@@ -717,16 +717,19 @@ actor EngineCore {
     /// Partials zusammenfügen → Hash + Schreiben abseits des Actors → Bitset.
     private func assemble(peer: Peer, piece: Int, offset: Int, data: Data) {
         let block = Block(piece: piece, offset: offset)
-        if peer.inflight.remove(block) != nil { peer.outstanding = max(0, peer.outstanding - 1) }
-        openBlocks.remove(block)
-        dupRequests[block] = nil
+        guard peer.inflight.contains(block) else { return }
 
         guard (0..<torrent.numberOfPieces).contains(piece) else { return }
         let pLen = store.pieceLength(piece)
-        guard pLen > 0, offset >= 0, data.count > 0, offset + data.count <= pLen else {
+        guard offset >= 0, offset < pLen, data.count == min(Self.requestLength, pLen - offset) else {
             log(String(localized: "Peer \(peer.addr.label): Block verworfen piece \(piece) offset \(offset) len \(data.count)", bundle: .main))
+            peer.conn.close()
             return
         }
+        peer.inflight.remove(block)
+        peer.outstanding = max(0, peer.outstanding - 1)
+        openBlocks.remove(block)
+        dupRequests[block] = nil
         // Endgame-Duplikate nach Abschluss des Pieces ignorieren (sonst entsteht ein verwaister Partial-Eintrag).
         if store.isPieceValid(piece) || writing.contains(piece) { pump(peer); return }
         let fresh = partial[piece]?[offset] == nil
@@ -799,9 +802,11 @@ actor EngineCore {
 
     private func reconstruct(piece: Int) -> Data? {
         guard let chunks = partial[piece] else { return nil }
-        var full = Data()
-        var off = 0
         let pLen = store.pieceLength(piece)
+        guard pLen > 0, chunks.count == 1 + (pLen - 1) / Self.requestLength else { return nil }
+        var full = Data()
+        full.reserveCapacity(pLen)
+        var off = 0
         while off < pLen {
             let l = min(Self.requestLength, pLen - off)
             guard let c = chunks[off], c.count == l else { return nil }
@@ -919,7 +924,7 @@ actor EngineCore {
     // MARK: - Upload
 
     private func upload(peer: Peer, piece: Int, offset: Int, length: Int) {
-        guard peer.unchoked else { return } // gesperrte Peers dürfen nichts anfragen (BEP 3)
+        guard peer.unchoked, (1...Self.requestLength).contains(length) else { return } // gesperrte Peers dürfen nichts anfragen (BEP 3)
         if settings.upLimit > 0 {
             if uploadQueue.count < 256 { uploadQueue.append((peer, piece, offset, length)) }
             return

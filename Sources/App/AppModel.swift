@@ -46,6 +46,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var protection = Protection.none
     private var pausedByGuard = Set<UUID>()
     private var appliedPolicy = ""
+    /// MCP-Schnittstelle (`MCPTools.swift`).
+    @Published var mcpStatus = String(localized: "Aus")
+    var mcpServer: MCPServer?
+    var mcpKey = ""
 
     private let manifestURL: URL
     private let stateURL: URL
@@ -161,6 +165,7 @@ final class AppModel: ObservableObject {
             item.engine.allowPublicTrackers = d.bool(forKey: Pref.publicTrackers)
         }
         if !d.bool(forKey: Pref.dockBadge) { NSApp?.dockTile.badgeLabel = nil }
+        applyMCP()
     }
 
     // MARK: - VPN-Schutz
@@ -538,7 +543,9 @@ final class AppModel: ObservableObject {
     }
 
     /// Laufender Stand je Torrent (klein, wird oft geschrieben): Piece-Bitfield + ob aktiv.
-    private struct SavedState: Codable {
+    private var lastSavedStates: [String: SavedState]?
+
+    private struct SavedState: Codable, Equatable {
         var bitfield: Data
         var active: Bool
         var filesWanted: [Bool]?   // nil = alle (ältere Stände)
@@ -585,8 +592,12 @@ final class AppModel: ObservableObject {
             let active = item.engine.isRunning
             states[item.torrent.infoHashHex] = SavedState(bitfield: item.engine.pieceBitfield(), active: active, filesWanted: item.engine.filesWanted)
         }
-        if let raw = try? JSONEncoder().encode(states) {
-            try? raw.write(to: stateURL, options: .atomic)
+        guard states != lastSavedStates else { return }
+        do {
+            try JSONEncoder().encode(states).write(to: stateURL, options: .atomic)
+            lastSavedStates = states
+        } catch {
+            // Beim nächsten Speichern erneut versuchen.
         }
     }
 

@@ -5,9 +5,8 @@ import Network
 enum UDPTracker {
     static func announce(url: URL, infoHash: Data, peerID: Data, port: Int,
                          uploaded: Int64, downloaded: Int64, left: Int64, event: String?) async throws -> TrackerClient.Result {
-        guard let host = url.host, let p = NWEndpoint.Port(rawValue: UInt16(url.port ?? 80)) else { throw URLError(.badURL) }
-        guard !NetworkPolicy.shared.isBlocked else { throw URLError(.notConnectedToInternet) }
-        let conn = NWConnection(host: .init(host), port: p, using: NetworkPolicy.shared.parameters(.udp))
+        guard let host = url.host, let value = UInt16(exactly: url.port ?? 80), value > 0, let p = NWEndpoint.Port(rawValue: value) else { throw URLError(.badURL) }
+        let conn = NWConnection(host: .init(host), port: p, using: try NetworkPolicy.shared.parameters(.udp))
         let io = UDPIO(conn)
         defer { conn.cancel() }
 

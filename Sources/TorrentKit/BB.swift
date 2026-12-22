@@ -46,29 +46,34 @@ public enum BB {
     public static func decode(_ data: Data) throws -> Any {
         let bytes = [UInt8](data)
         var cursor = 0
-        let value = try parseValue(bytes, &cursor)
+        let value = try parseValue(bytes, &cursor, depth: 0)
         guard cursor == bytes.count else { throw BBError.trailingBytes }
         return value
     }
 
     /// Dekodiert, ignoriert ggf. Bytes am Ende (robust gegenüber Tracker-Antworten mit Makulatur).
     public static func decodeTolerant(_ data: Data) throws -> Any {
-        let bytes = [UInt8](data)
-        var cursor = 0
-        return try parseValue(bytes, &cursor)
+        try decodePrefix(data).value
     }
 
-    private static func parseValue(_ bytes: [UInt8], _ c: inout Int) throws -> Any {
+    static func decodePrefix(_ data: Data) throws -> (value: Any, length: Int) {
+        var cursor = 0
+        let value = try parseValue(Array(data), &cursor, depth: 0)
+        return (value, cursor)
+    }
+
+    private static func parseValue(_ bytes: [UInt8], _ c: inout Int, depth: Int) throws -> Any {
+        guard depth <= 64 else { throw BBError.nestingTooDeep }
         guard c < bytes.count else { throw BBError.unexpectedEnd }
         switch bytes[c] {
         case UInt8(ascii: "i"):
             return try parseInt(bytes, &c)
         case UInt8(ascii: "l"):
-            return try parseList(bytes, &c)
+            return try parseList(bytes, &c, depth: depth)
         case UInt8(ascii: "d"):
-            return try parseDict(bytes, &c)
+            return try parseDict(bytes, &c, depth: depth)
         default:
-            if Character(UnicodeScalar(bytes[c])).isNumber {
+            if (48...57).contains(bytes[c]) {
                 return try parseString(bytes, &c)
             }
             throw BBError.invalidTypeIndicator(bytes[c])
@@ -78,41 +83,41 @@ public enum BB {
     private static func parseInt(_ bytes: [UInt8], _ c: inout Int) throws -> Int {
         c += 1
         guard let end = indexOf(bytes, UInt8(ascii: "e"), from: c), end > c else { throw BBError.invalidInteger }
-        let s = String(bytes: bytes[c..<end], encoding: .ascii)!
-        guard let v = Int(s) else { throw BBError.invalidInteger }
+        guard let s = String(bytes: bytes[c..<end], encoding: .ascii), let v = Int(s) else { throw BBError.invalidInteger }
         c = end + 1
         return v
     }
 
     private static func parseString(_ bytes: [UInt8], _ c: inout Int) throws -> Data {
         guard let colon = indexOf(bytes, UInt8(ascii: ":"), from: c) else { throw BBError.invalidLength }
-        let len = Int(String(bytes: bytes[c..<colon], encoding: .ascii)!)
-            ?? 0
+        let digits = bytes[c..<colon]
+        guard !digits.isEmpty, digits.allSatisfy({ (48...57).contains($0) }),
+              let len = Int(String(decoding: digits, as: UTF8.self)) else { throw BBError.invalidLength }
         let start = colon + 1
-        guard start + len <= bytes.count else { throw BBError.stringOverflow }
+        guard len <= bytes.count - start else { throw BBError.stringOverflow }
         let value = Data(bytes[start..<(start + len)])
         c = start + len
         return value
     }
 
-    private static func parseList(_ bytes: [UInt8], _ c: inout Int) throws -> [Any] {
+    private static func parseList(_ bytes: [UInt8], _ c: inout Int, depth: Int) throws -> [Any] {
         c += 1 // 'l'
         var items: [Any] = []
         while c < bytes.count && bytes[c] != UInt8(ascii: "e") {
-            items.append(try parseValue(bytes, &c))
+            items.append(try parseValue(bytes, &c, depth: depth + 1))
         }
         guard c < bytes.count else { throw BBError.unexpectedEnd }
         c += 1 // 'e'
         return items
     }
 
-    private static func parseDict(_ bytes: [UInt8], _ c: inout Int) throws -> [String: Any] {
+    private static func parseDict(_ bytes: [UInt8], _ c: inout Int, depth: Int) throws -> [String: Any] {
         c += 1 // 'd'
         var dict: [String: Any] = [:]
         while c < bytes.count && bytes[c] != UInt8(ascii: "e") {
             let key = try parseString(bytes, &c)
             guard let keyStr = String(data: key, encoding: .utf8) else { throw BBError.invalidKey }
-            dict[keyStr] = try parseValue(bytes, &c)
+            dict[keyStr] = try parseValue(bytes, &c, depth: depth + 1)
         }
         guard c < bytes.count else { throw BBError.unexpectedEnd }
         c += 1 // 'e'
@@ -146,6 +151,7 @@ public enum BB {
 
 public enum BBError: Error, CustomStringConvertible {
     case unsupportedType(String)
+    case nestingTooDeep
     case trailingBytes
     case unexpectedEnd
     case invalidTypeIndicator(UInt8)
@@ -158,6 +164,7 @@ public enum BBError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .unsupportedType(let t): return "Unsupported bencode type: \(t)"
+        case .nestingTooDeep: return "Bencode nesting limit exceeded"
         case .trailingBytes: return "Trailing bytes after value"
         case .unexpectedEnd: return "Unexpected end of input"
         case .invalidTypeIndicator(let b): return "Invalid bencode type indicator: \(b)"

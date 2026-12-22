@@ -47,11 +47,11 @@ public enum HTTPClient {
             throw URLError(.badURL)
         }
         let policy = NetworkPolicy.shared
-        guard !policy.isBlocked else { throw HTTPError(message: String(localized: "VPN-Schutz: Schnittstelle nicht verbunden", bundle: .main)) }
         let tls = scheme == "https"
-        let portNum = UInt16(url.port ?? (tls ? 443 : 80))
-        let conn = NWConnection(host: .init(host), port: NWEndpoint.Port(rawValue: portNum)!,
-                                using: policy.parameters(tls ? NWParameters(tls: .init()) : .tcp))
+        guard let portNum = UInt16(exactly: url.port ?? (tls ? 443 : 80)), portNum > 0,
+              let port = NWEndpoint.Port(rawValue: portNum) else { throw URLError(.badURL) }
+        let conn = NWConnection(host: .init(host), port: port,
+                                using: try policy.parameters(tls ? NWParameters(tls: .init()) : .tcp))
         defer { conn.cancel() }
 
         guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
@@ -101,9 +101,20 @@ public enum HTTPClient {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, isComplete, error in
             if let data { box.data.append(data) }
             if box.data.count > maxBytes { box.fail(HTTPError(message: String(localized: "Antwort zu groß", bundle: .main))); return }
-            if isComplete || error != nil { box.done(); return }
+            if let error {
+                // Reset statt sauberem Ende: eine nachweislich vollständige Antwort trotzdem annehmen.
+                if isCompleteResponse(box.data) { box.done() } else { box.fail(error) }
+                return
+            }
+            if isComplete { box.done(); return }
             receive(conn, box)
         }
+    }
+
+    private static func isCompleteResponse(_ raw: Data) -> Bool {
+        guard let (_, headers, body) = try? parse(raw) else { return false }
+        if headers["transfer-encoding"]?.lowercased().contains("chunked") == true { return true } // dechunk hat das Ende geprüft
+        return headers["content-length"].flatMap { Int($0) } == body.count
     }
 
     private static func parse(_ raw: Data) throws -> (Int, [String: String], Data) {
@@ -118,18 +129,34 @@ public enum HTTPClient {
             }
         }
         var body = Data(raw[split.upperBound...])
-        if headers["transfer-encoding"]?.lowercased().contains("chunked") == true { body = dechunk(body) }
+        if headers["transfer-encoding"]?.lowercased().contains("chunked") == true { body = try dechunk(body) }
         return (status, headers, body)
     }
 
-    private static func dechunk(_ d: Data) -> Data {
-        var out = Data(), rest = d
-        while let crlf = rest.range(of: Data("\r\n".utf8)),
-              let size = Int(String(decoding: rest[..<crlf.lowerBound], as: UTF8.self).split(separator: ";")[0], radix: 16),
-              size > 0, rest.count >= crlf.upperBound + size {
-            out.append(rest[crlf.upperBound ..< crlf.upperBound + size])
-            rest = Data(rest[(crlf.upperBound + size)...].dropFirst(2))
+    private static func dechunk(_ data: Data) throws -> Data {
+        let crlf = Data([13, 10])
+        var cursor = data.startIndex
+        var out = Data()
+        while let line = data.range(of: crlf, in: cursor..<data.endIndex) {
+            let digits = data[cursor..<line.lowerBound].prefix { $0 != 59 }
+            guard !digits.isEmpty, digits.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }),
+                  let size = Int(String(decoding: digits, as: UTF8.self), radix: 16) else { break }
+            let start = line.upperBound
+            if size == 0 {
+                // Trailer-Zeilen enden wie der normale HTTP-Kopf mit einer Leerzeile.
+                var trailer = start
+                while let end = data.range(of: crlf, in: trailer..<data.endIndex) {
+                    if end.lowerBound == trailer { return out }
+                    trailer = end.upperBound
+                }
+                break
+            }
+            guard size <= data.endIndex - start - 2 else { break }
+            let end = start + size
+            guard data[end] == 13, data[end + 1] == 10 else { break }
+            out.append(data[start..<end])
+            cursor = end + 2
         }
-        return out
+        throw URLError(.cannotParseResponse)
     }
 }

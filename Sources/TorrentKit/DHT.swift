@@ -87,11 +87,12 @@ public final class DHT: @unchecked Sendable {
     }
 
     private func openSocket() -> Bool {
-        guard !NetworkPolicy.shared.isBlocked else { return false } // VPN-Schutz
+        let interface: NWInterface?
+        do { interface = try NetworkPolicy.shared.resolvedInterface() } catch { return false }
         let s = socket(AF_INET, SOCK_DGRAM, 0)
         guard s >= 0 else { return false }
         // Erzwungene Schnittstelle: Socket fest daran binden (IP_BOUND_IF), sonst gehen UDP-Pakete über die Standardroute.
-        if let idx = NetworkPolicy.shared.interface?.index {
+        if let idx = interface?.index {
             var i = UInt32(idx)
             guard setsockopt(s, IPPROTO_IP, IP_BOUND_IF, &i, socklen_t(MemoryLayout<UInt32>.size)) == 0 else { Darwin.close(s); return false }
         }
@@ -277,7 +278,7 @@ public final class DHT: @unchecked Sendable {
     /// Löst einen Hostnamen über eine UDP-NWConnection auf (hält die erzwungene Schnittstelle ein).
     private static func resolveViaNetwork(host: String, port: UInt16) async -> String? {
         guard let p = NWEndpoint.Port(rawValue: port) else { return nil }
-        let params = NetworkPolicy.shared.parameters(.udp)
+        guard let params = try? NetworkPolicy.shared.parameters(.udp) else { return nil }
         (params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4 // wir sprechen nur IPv4
         let conn = NWConnection(host: .init(host), port: p, using: params)
         return await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in

@@ -685,6 +685,8 @@ final class PrivacyTests: XCTestCase {
     func testBlockedInterfaceStopsEverything() async throws {
         NetworkPolicy.shared.interfaceName = "nonexistent99"
         XCTAssertTrue(NetworkPolicy.shared.isBlocked)
+        XCTAssertThrowsError(try NetworkPolicy.shared.parameters(.tcp))
+        XCTAssertThrowsError(try NetworkPolicy.shared.parameters(.udp))
 
         let info: [String: Any] = ["length": 10, "name": "x.bin", "piece length": 16_384, "pieces": Data(repeating: 1, count: 20)]
         let t = try TorrentParser.parse(try BB.encode(["announce": "http://127.0.0.1:1/a", "info": info] as [String: Any]))
@@ -749,6 +751,26 @@ final class PrivacyTests: XCTestCase {
         XCTAssertEqual(String(decoding: body, as: UTF8.self), "hello world")
         XCTAssertTrue(seen.line.hasPrefix("GET /b?x=1 HTTP/1.0"), seen.line)
         XCTAssertFalse(seen.line.lowercased().contains("user-agent"), seen.line)
+    }
+
+    /// Manche Tracker beenden die Verbindung per Reset: eine vollständige Antwort zählt trotzdem, eine abgeschnittene nicht.
+    func testHTTPClientKeepsCompleteResponseOnReset() async throws {
+        for (length, complete) in [(5, true), (9, false)] {
+            let (fd, port) = try Loopback.bind()
+            defer { Darwin.close(fd) }
+            let server = Task.detached {
+                let c = try Loopback.accept(fd, timeout: 5)
+                _ = try Loopback.readSome(c, timeout: 3)
+                try Loopback.writeAll(c, Data("HTTP/1.1 200 OK\r\nContent-Length: \(length)\r\n\r\nhello".utf8))
+                try await Task.sleep(nanoseconds: 200_000_000)
+                var linger = linger(l_onoff: 1, l_linger: 0) // close() sendet RST statt FIN
+                setsockopt(c, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<Darwin.linger>.size))
+                Darwin.close(c)
+            }
+            let body = try? await HTTPClient.get(URL(string: "http://127.0.0.1:\(port)/a")!)
+            try await server.value
+            XCTAssertEqual(body, complete ? Data("hello".utf8) : nil)
+        }
     }
 }
 
@@ -842,6 +864,40 @@ final class PathSafetyTests: XCTestCase {
         i["piece length"] = 16_384
         i["pieces"] = Data(repeating: 1, count: 20)
         return try TorrentParser.parse(try BB.encode(["announce": "http://127.0.0.1:1/a", "info": i] as [String: Any]))
+    }
+
+    func testPieceCountMatchesFileLengths() throws {
+        XCTAssertNoThrow(try torrent(["name": "exact", "length": 16_384]))
+        XCTAssertThrowsError(try torrent(["name": "missing hash", "length": 16_385]))
+    }
+
+    func testBencodeLengthAndDepthLimits() throws {
+        XCTAssertThrowsError(try BB.decode(Data("4:abc".utf8)))
+        XCTAssertThrowsError(try BB.decode(Data("1x:a".utf8)))
+        let nested = String(repeating: "l", count: 65) + "0:" + String(repeating: "e", count: 65)
+        XCTAssertThrowsError(try BB.decodeTolerant(Data(nested.utf8)))
+        let header = Data("d1:ai1ee".utf8)
+        let decoded = try BB.decodePrefix(header + Data([1, 2]))
+        XCTAssertEqual(decoded.length, header.count)
+    }
+
+    func testPieceIORefusesLinkedDirectoryAfterPreparation() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: base) }
+        let root = base.appendingPathComponent("download")
+        let other = base.appendingPathComponent("other")
+        let info = try torrent(["name": "multi", "files": [["length": 1, "path": ["sub", "file"]]]])
+        let store = PieceStore(torrent: info, rootURL: root)
+        try store.prepareFiles()
+        let sub = root.appendingPathComponent("sub")
+        XCTAssertTrue(store.writePieceBytes(Data([1]), index: 0))
+        try fm.moveItem(at: sub, to: other)
+        try fm.createSymbolicLink(at: sub, withDestinationURL: other)
+        XCTAssertThrowsError(try store.prepareFiles())
+        XCTAssertNil(store.readSlice(offset: 0, length: 1))
+        XCTAssertFalse(store.writePieceBytes(Data([2]), index: 0))
+        XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent("file")), Data([1]))
     }
 
     /// Pfadteile wie „..“ oder mit „/“ dürfen nie zu Dateien außerhalb des Download-Ordners führen.

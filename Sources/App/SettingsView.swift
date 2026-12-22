@@ -22,15 +22,24 @@ enum Pref {
     static let notify = "notify"
     static let dockBadge = "dockBadge"
     static let menuBar = "menuBar"
+    static let mcpEnabled = "mcpEnabled"
+    static let mcpPort = "mcpPort"
+    static let mcpToken = "mcpToken"
+    // ponytail: Token in den UserDefaults (App-Container), Schlüsselbund erst, wenn es mehr schützen muss als lokalen Zugriff.
+    static func newToken() -> String { (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined() }
 
     static func registerDefaults() {
         // Einmal würfeln und merken: ein Port, der bei jedem Start wechselt, lässt sich nicht im Router weiterleiten.
         if UserDefaults.standard.object(forKey: listenPort) == nil {
             UserDefaults.standard.set(randomPort(), forKey: listenPort)
         }
+        if (UserDefaults.standard.string(forKey: mcpToken) ?? "").isEmpty {
+            UserDefaults.standard.set(newToken(), forKey: mcpToken)
+        }
         UserDefaults.standard.register(defaults: [
             downloadPath: "", incompletePath: "", downLimitKB: 0, upLimitKB: 0, maxPeers: 50,
             publicTrackers: true, dhtEnabled: true, portMapping: true, boundInterface: "", anonymousMode: true, allowLocalTrackers: false, autoResume: true, notify: true, dockBadge: true, menuBar: true,
+            mcpEnabled: false, mcpPort: 47_820,
         ])
     }
 }
@@ -54,12 +63,16 @@ struct SettingsView: View {
     @AppStorage(Pref.notify) private var notify = true
     @AppStorage(Pref.dockBadge) private var dockBadge = true
     @AppStorage(Pref.menuBar) private var menuBar = true
+    @AppStorage(Pref.mcpEnabled) private var mcpEnabled = false
+    @AppStorage(Pref.mcpPort) private var mcpPort = 47_820
+    @AppStorage(Pref.mcpToken) private var mcpToken = ""
 
     var body: some View {
         TabView {
             general.tabItem { Label("Allgemein", systemImage: "gearshape") }
             network.tabItem { Label("Netzwerk", systemImage: "network") }
             privacy.tabItem { Label("Privatsphäre", systemImage: "lock.shield") }
+            mcp.tabItem { Label("KI-Steuerung", systemImage: "sparkles") }
         }
         .frame(width: 540, height: 500)
     }
@@ -164,6 +177,45 @@ struct SettingsView: View {
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             interfaces = NetworkPolicy.shared.availableInterfaces.filter { $0.type != .loopback }
         }
+    }
+
+    private var mcp: some View {
+        Form {
+            Section("MCP-Schnittstelle") {
+                Toggle("KI-Clients die Steuerung erlauben", isOn: $mcpEnabled)
+                LabeledContent("Port") {
+                    TextField("", value: $mcpPort, format: .number.grouping(.never))
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 70)
+                        .onChange(of: mcpPort) { _, v in
+                            if v < 1024 || v > 65535 { mcpPort = min(65535, max(1024, v)) }
+                        }
+                }
+                Text(model.mcpStatus)
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Ein KI-Client wie Claude Code kann über das Model Context Protocol Torrents auflisten, hinzufügen, starten, pausieren, prüfen und entfernen. Erreichbar nur von diesem Mac (127.0.0.1) und nur mit dem Token.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Einrichtung") {
+                Text(mcpCommand(token: "<Token>"))
+                    .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                    .lineLimit(3).truncationMode(.middle)
+                HStack {
+                    Button("Befehl für Claude Code kopieren") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(mcpCommand(token: mcpToken), forType: .string)
+                    }
+                    Button("Neues Token") { mcpToken = Pref.newToken() }
+                }
+                Text("Den Befehl im Terminal ausführen. Andere Clients: URL http://127.0.0.1:\(String(mcpPort))/mcp mit dem Header „Authorization: Bearer <Token>“. Ein neues Token sperrt bisherige Clients aus.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func mcpCommand(token: String) -> String {
+        "claude mcp add --transport http mactorrent http://127.0.0.1:\(mcpPort)/mcp --header \"Authorization: Bearer \(token)\""
     }
 
     private func label(_ i: NWInterface) -> String {

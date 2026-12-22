@@ -102,7 +102,7 @@ public final class MagnetResolver {
                     let body = Data(d.dropFirst(2))
                     if d[d.startIndex + 1] == 0 {
                         try handleHello(body, conn)
-                    } else {
+                    } else if d[d.startIndex + 1] == Self.localMetadataID {
                         handleData(body)
                     }
                 }
@@ -125,12 +125,12 @@ public final class MagnetResolver {
     }
 
     private func handleData(_ body: Data) {
-        guard let dict = (try? BB.decodeTolerant(body)) as? [String: Any],
-              BB.int(dict["msg_type"]) == 1, let idx = BB.int(dict["piece"]),
-              let headerLen = (try? BB.encode(dict))?.count, body.count > headerLen else { return }
-        pieces[idx] = Data(body.dropFirst(headerLen))
         let count = (size + Self.pieceSize - 1) / Self.pieceSize
-        guard size > 0, pieces.count == count else { return }
+        guard size > 0, let header = try? BB.decodePrefix(body), let dict = header.value as? [String: Any],
+              BB.int(dict["msg_type"]) == 1, let idx = BB.int(dict["piece"]), (0..<count).contains(idx),
+              body.count - header.length == min(Self.pieceSize, size - idx * Self.pieceSize) else { return }
+        pieces[idx] = Data(body.dropFirst(header.length))
+        guard pieces.count == count else { return }
         let raw = (0..<count).reduce(into: Data()) { $0.append(pieces[$1] ?? Data()) }
         guard Data(Insecure.SHA1.hash(data: raw)) == link.infoHash else {
             pieces = [:] // ein Peer hat Müll geliefert → neu sammeln

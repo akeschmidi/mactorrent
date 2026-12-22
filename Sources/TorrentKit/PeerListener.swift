@@ -39,7 +39,7 @@ public final class PeerListener: @unchecked Sendable {
         if store(handler, for: infoHash) { return port }
         let candidates = preferred > 0 ? [preferred] : Array((6881...6999).shuffled().prefix(20))
         for p in candidates {
-            guard let np = NWEndpoint.Port(rawValue: UInt16(p)),
+            guard let portValue = UInt16(exactly: p), let np = NWEndpoint.Port(rawValue: portValue),
                   let l = try? NWListener(using: NetworkPolicy.shared.parameters(.tcp), on: np) else { continue }
             setReady(false)
             l.stateUpdateHandler = { [weak self] st in

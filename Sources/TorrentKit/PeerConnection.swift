@@ -55,8 +55,8 @@ public final class PeerConnection: @unchecked Sendable {
     public func start(host: String, port: Int) {
         guard (1...65535).contains(port), let endpointPort = NWEndpoint.Port(rawValue: UInt16(port)) else { fatal(String(localized: "ungültiger Port", bundle: .main)); return }
         let endpoint = NWEndpoint.hostPort(host: .name(host, nil), port: endpointPort)
-        guard !NetworkPolicy.shared.isBlocked else { fatal(String(localized: "VPN-Schutz: Schnittstelle nicht verbunden", bundle: .main)); return }
-        let conn = NWConnection(to: endpoint, using: NetworkPolicy.shared.parameters(.tcp))
+        guard let params = try? NetworkPolicy.shared.parameters(.tcp) else { fatal(String(localized: "VPN-Schutz: Schnittstelle nicht verbunden", bundle: .main)); return }
+        let conn = NWConnection(to: endpoint, using: params)
         self.conn = conn
         attach(conn)
     }

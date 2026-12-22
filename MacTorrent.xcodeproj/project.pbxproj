@@ -10,6 +10,7 @@
 		02923088C6F4AB95B1260007 /* PortMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5107DEEA8FFFDCB2F933A274 /* PortMapper.swift */; };
 		047975FE607E795AD4E12746 /* PieceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 254A413583556C43825B05A7 /* PieceStore.swift */; };
 		07E4AEBA97325BBC1A73D6E0 /* TorrentKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B0F8A399797C87C23A12D16B /* TorrentKit.framework */; };
+		11302DC67C4AF9B4DA41EA53 /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62CBD952FF10BCE4B54DB35A /* MCPServer.swift */; };
 		1A708A2828B829883E408EA7 /* TorrentInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA1275EE43AD45228DD6508 /* TorrentInfo.swift */; };
 		1AC5F16685E0A1D812BE2852 /* DebugDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6BE13879B3B67DC729DC248 /* DebugDemo.swift */; };
 		1F7F00B329EEBD281308CED4 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9E40938E26C0DB5A0A29C19A /* Localizable.xcstrings */; };
@@ -19,6 +20,7 @@
 		2F7173F0BD607279C4AD2ACB /* TorrentKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B0F8A399797C87C23A12D16B /* TorrentKit.framework */; };
 		40FD8544F2F5FF1DD2E26E6A /* NetworkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94AA9BEE00E021AEF5F7520 /* NetworkPolicy.swift */; };
 		427067591D40A4CDCBB141D9 /* TorrentParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1003698A17C9C4E2805433B /* TorrentParser.swift */; };
+		4BE689690E5913ADA90AC049 /* MCPTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F933B7C5D9B4200AB6BF960 /* MCPTools.swift */; };
 		4F70F726F357B1014AC768BD /* MagnetResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930C806D187759CBAD58BB61 /* MagnetResolver.swift */; };
 		4F71DFEF0ACC3C07C5DB1DD3 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 278CD9A4B3E18FA808E8CD7E /* AppModel.swift */; };
 		5B5A14C226513EF377AABA4A /* DownloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB9F95F85E8A17BA93E8A99E /* DownloadTests.swift */; };
@@ -28,6 +30,7 @@
 		6B47132F552F21165D245B4A /* EngineCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1D550CC67F3A3755BFAC84F /* EngineCore.swift */; };
 		78D218594BFEBAE1442FE894 /* TorrentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813C52DECD98F4CAF0687DC9 /* TorrentDetailView.swift */; };
 		7CB00B049B10F10E1A4A33D1 /* DHT.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A135FAD14900CE670DC530E /* DHT.swift */; };
+		7CC6D07F011943BF53613B7B /* MCPServerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CEEAEA5F4C2CF696B9DA2A3 /* MCPServerTests.swift */; };
 		7CDA1160DEBCCC441CF59531 /* AddTorrentsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E6CA72F4078EE767584023 /* AddTorrentsSheet.swift */; };
 		8DC748F18B4B6F8B57BAD890 /* BB.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382E30299383522ECEA98B11 /* BB.swift */; };
 		98BB10236C101C7BFA260035 /* TorrentKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B0F8A399797C87C23A12D16B /* TorrentKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -103,9 +106,12 @@
 		38E6CA72F4078EE767584023 /* AddTorrentsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTorrentsSheet.swift; sourceTree = "<group>"; };
 		3A135FAD14900CE670DC530E /* DHT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DHT.swift; sourceTree = "<group>"; };
 		5107DEEA8FFFDCB2F933A274 /* PortMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortMapper.swift; sourceTree = "<group>"; };
+		5CEEAEA5F4C2CF696B9DA2A3 /* MCPServerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServerTests.swift; sourceTree = "<group>"; };
+		62CBD952FF10BCE4B54DB35A /* MCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServer.swift; sourceTree = "<group>"; };
 		662E6D5240F3B39DB4C37104 /* TorrentEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentEngine.swift; sourceTree = "<group>"; };
 		76520563CBB73DC77A8B5EC7 /* HTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPClient.swift; sourceTree = "<group>"; };
 		7712ECFF1A8BB6E05C40D948 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		7F933B7C5D9B4200AB6BF960 /* MCPTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPTools.swift; sourceTree = "<group>"; };
 		813C52DECD98F4CAF0687DC9 /* TorrentDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentDetailView.swift; sourceTree = "<group>"; };
 		8ACEF96C85044F6780A9BA6D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		930C806D187759CBAD58BB61 /* MagnetResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagnetResolver.swift; sourceTree = "<group>"; };
@@ -163,6 +169,7 @@
 				76520563CBB73DC77A8B5EC7 /* HTTPClient.swift */,
 				0E3534732F633C2682530A39 /* MagnetLink.swift */,
 				930C806D187759CBAD58BB61 /* MagnetResolver.swift */,
+				62CBD952FF10BCE4B54DB35A /* MCPServer.swift */,
 				F94AA9BEE00E021AEF5F7520 /* NetworkPolicy.swift */,
 				A79F1090CEDC262F3C98EFD9 /* PeerConnection.swift */,
 				2155D40C59F5811D519E3A4B /* PeerListener.swift */,
@@ -182,6 +189,7 @@
 			isa = PBXGroup;
 			children = (
 				FB9F95F85E8A17BA93E8A99E /* DownloadTests.swift */,
+				5CEEAEA5F4C2CF696B9DA2A3 /* MCPServerTests.swift */,
 			);
 			path = TorrentKitTests;
 			sourceTree = "<group>";
@@ -206,6 +214,7 @@
 				00C28A4A3A9C19F35CC6653D /* FolderAccess.swift */,
 				CFD42D643EECD56BABCE2A85 /* Format.swift */,
 				F79C6791A627B204F1D4E47E /* MacTorrentApp.swift */,
+				7F933B7C5D9B4200AB6BF960 /* MCPTools.swift */,
 				8ACEF96C85044F6780A9BA6D /* SettingsView.swift */,
 				813C52DECD98F4CAF0687DC9 /* TorrentDetailView.swift */,
 				1C34107BC7345EA020E7AE88 /* TorrentRowView.swift */,
@@ -363,6 +372,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5B5A14C226513EF377AABA4A /* DownloadTests.swift in Sources */,
+				7CC6D07F011943BF53613B7B /* MCPServerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -376,6 +386,7 @@
 				E29F6B071E4B5A79126BC572 /* DownloadsView.swift in Sources */,
 				EF118897EF8D19BEBB58B8E4 /* FolderAccess.swift in Sources */,
 				C3F9702513EF4D69503D62A0 /* Format.swift in Sources */,
+				4BE689690E5913ADA90AC049 /* MCPTools.swift in Sources */,
 				C3FACF1C8B0E22C4B1535F2C /* MacTorrentApp.swift in Sources */,
 				AEF9D651D34E0A1AAD57FD4C /* SettingsView.swift in Sources */,
 				78D218594BFEBAE1442FE894 /* TorrentDetailView.swift in Sources */,
@@ -392,6 +403,7 @@
 				6B47132F552F21165D245B4A /* EngineCore.swift in Sources */,
 				6317D111178938AA4F443F3A /* EngineTypes.swift in Sources */,
 				F259E6E1E49D32C6B61DE2F4 /* HTTPClient.swift in Sources */,
+				11302DC67C4AF9B4DA41EA53 /* MCPServer.swift in Sources */,
 				DC99D3F9D3DBA154CE04BF19 /* MagnetLink.swift in Sources */,
 				4F70F726F357B1014AC768BD /* MagnetResolver.swift in Sources */,
 				40FD8544F2F5FF1DD2E26E6A /* NetworkPolicy.swift in Sources */,

@@ -4,6 +4,127 @@
     "" : {
 
     },
+    "Befehl für Claude Code kopieren" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy command for Claude Code"
+          }
+        }
+      }
+    },
+    "Den Befehl im Terminal ausführen. Andere Clients: URL http://127.0.0.1:%@/mcp mit dem Header „Authorization: Bearer <Token>“. Ein neues Token sperrt bisherige Clients aus." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run the command in Terminal. Other clients: URL http://127.0.0.1:%@/mcp with the header “Authorization: Bearer <token>”. A new token locks out existing clients."
+          }
+        }
+      }
+    },
+    "Ein KI-Client wie Claude Code kann über das Model Context Protocol Torrents auflisten, hinzufügen, starten, pausieren, prüfen und entfernen. Erreichbar nur von diesem Mac (127.0.0.1) und nur mit dem Token." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An AI client such as Claude Code can list, add, start, pause, recheck and remove torrents via the Model Context Protocol. Reachable only from this Mac (127.0.0.1) and only with the token."
+          }
+        }
+      }
+    },
+    "Einrichtung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup"
+          }
+        }
+      }
+    },
+    "KI-Clients die Steuerung erlauben" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow AI clients to control MacTorrent"
+          }
+        }
+      }
+    },
+    "KI-Steuerung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Control"
+          }
+        }
+      }
+    },
+    "Läuft auf http://127.0.0.1:%@/mcp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running at http://127.0.0.1:%@/mcp"
+          }
+        }
+      }
+    },
+    "MCP-Schnittstelle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP Interface"
+          }
+        }
+      }
+    },
+    "Neues Token" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Token"
+          }
+        }
+      }
+    },
+    "Port %@ nicht verfügbar: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port %1$@ not available: %2$@"
+          }
+        }
+      }
+    },
+    "Startet…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting…"
+          }
+        }
+      }
+    },
     "„%@“ entfernen?" : {
       "extractionState" : "manual",
       "localizations" : {

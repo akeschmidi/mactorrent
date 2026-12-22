@@ -61,7 +61,7 @@ public struct TrackerClient {
             if let failure = BB.string(dict["failure_reason"]) {
                 return Result(peers: [], interval: 120, failureReason: failure)
             }
-            let interval = TimeInterval(BB.int(dict["interval"]) ?? 300)
+            let interval = TimeInterval(UInt32(clamping: BB.int(dict["interval"]) ?? 300))
             var peers: [PeerAddress] = []
             if let compact = BB.data(dict["peers"]) {
                 if compact.count >= 6, compact.count % 6 == 0 {

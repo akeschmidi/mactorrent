@@ -2,6 +2,9 @@ import Foundation
 import CryptoKit
 
 public struct TorrentParser {
+    // Hash-Prüfung und Zusammensetzen halten ein vollständiges Piece im Speicher.
+    private static let maxPieceLength = 64 * 1024 * 1024
+
     /// Dekodiert ein .torrentfile zu einer `TorrentInfo`.
     public static func parse(_ data: Data) throws -> TorrentInfo {
         let root = try BB.decodeTolerant(data)
@@ -14,6 +17,7 @@ public struct TorrentParser {
         let infoHashHex = infoHash.hex
 
         guard let pieceLen = BB.int(info["piece length"]), pieceLen > 0 else { throw TorrentError.invalidPieceHash }
+        guard pieceLen <= maxPieceLength else { throw TorrentError.unsupportedFormat }
         guard let piecesData = BB.data(info["pieces"]), piecesData.count >= 20, piecesData.count % 20 == 0 else {
             throw TorrentError.invalidPieceHash
         }
@@ -22,33 +26,32 @@ public struct TorrentParser {
         var entries: [TorrentEntry] = []
         var totalSize: Int64 = 0
         var name = "torrent"
-        var isMultifile = false
 
         if let files = BB.list(info["files"]) {
-            isMultifile = true
             name = sanitizedName(BB.string(info["name"]))
             var runningOffset = 0
             for f in files {
-                guard let fd = f as? [String: Any] else { continue }
-                guard let pathArr = BB.list(fd["path"]) else { continue }
+                guard let fd = f as? [String: Any], let pathArr = BB.list(fd["path"]) else { throw TorrentError.unsupportedFormat }
                 // Jeder Pfadteil kommt aus fremder Hand: "..", "/" & Co. würden aus dem Download-Ordner ausbrechen.
                 let parts = pathArr.compactMap { BB.string($0) }
                 guard !parts.isEmpty, parts.count == pathArr.count, parts.allSatisfy(isSafeComponent) else {
                     throw TorrentError.unsafePath
                 }
                 let path = parts.joined(separator: "/")
-                let len = BB.int(fd["length"]) ?? 0
-                guard len >= 0 else { throw TorrentError.unsupportedFormat }
+                guard let len = BB.int(fd["length"]), len >= 0, len <= Int.max - runningOffset else { throw TorrentError.unsupportedFormat }
                 entries.append(TorrentEntry(path: path, pieceOffset: runningOffset, length: len))
                 runningOffset += len
                 totalSize += Int64(len)
             }
         } else {
             name = sanitizedName(BB.string(info["name"]))
-            let len = BB.int(info["length"]) ?? 0
-            guard len >= 0 else { throw TorrentError.unsupportedFormat }
+            guard let len = BB.int(info["length"]), len >= 0 else { throw TorrentError.unsupportedFormat }
             entries.append(TorrentEntry(path: name, pieceOffset: 0, length: len))
             totalSize = Int64(len)
+        }
+
+        guard totalSize > 0, (totalSize - 1) / Int64(pieceLen) + 1 == piecesData.count / 20 else {
+            throw TorrentError.invalidPieceHash
         }
 
         // Tracker-URLs (announce + announce-list), ohne Duplikate.

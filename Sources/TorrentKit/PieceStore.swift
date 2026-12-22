@@ -1,6 +1,6 @@
 import Foundation
 import CryptoKit
-import Network
+import Darwin
 
 /// Hält die heruntergeladenen Daten auf Platte und validiert Pieces (SHA-1).
 /// Thread-sichere, synchron aufrufbare Klasse (NSLock).
@@ -36,18 +36,41 @@ public final class PieceStore: @unchecked Sendable {
     /// Erzeugt (oder öffnet) alle Ziel-Files vorbelegt.
     public func prepareFiles() throws {
         try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        // Zweite Sicherung neben dem Parser: jede Datei muss unter dem Wurzelordner bleiben.
-        let base = rootURL.standardizedFileURL.path + "/"
         for entry in torrent.entries where !entry.isDirectory {
-            guard fileURL(for: entry).standardizedFileURL.path.hasPrefix(base) else { throw TorrentError.unsafePath }
+            try openEntry(entry, flags: O_RDONLY, create: true).close()
         }
-        for entry in torrent.entries where !entry.isDirectory {
-            let url = rootURL.appendingPathComponent(entry.path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if !FileManager.default.fileExists(atPath: url.path) {
-                FileManager.default.createFile(atPath: url.path, contents: Data())
+    }
+
+    /// Öffnet relativ zum Downloadordner. Die Symlink-Prüfung erfolgt beim Öffnen,
+    /// auch wenn ein Ordner seit prepareFiles ausgetauscht wurde.
+    private func openEntry(_ entry: TorrentEntry, flags: Int32, create: Bool = false) throws -> FileHandle {
+        let parts = entry.path.components(separatedBy: "/")
+        guard let leaf = parts.last, parts.allSatisfy(TorrentParser.isSafeComponent) else { throw TorrentError.unsafePath }
+        let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        var parent = open(rootURL.path, directoryFlags)
+        guard parent >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        defer { Darwin.close(parent) }
+
+        if create {
+            for part in parts.dropLast() {
+                if mkdirat(parent, part, 0o755) != 0 && errno != EEXIST {
+                    throw POSIXError(.init(rawValue: errno) ?? .EIO)
+                }
+                let child = openat(parent, part, directoryFlags)
+                guard child >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+                Darwin.close(parent)
+                parent = child
             }
         }
+        let fd = openat(parent, create ? leaf : entry.path,
+                        flags | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC | (create ? O_CREAT : 0), 0o644)
+        guard fd >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1 else {
+            throw TorrentError.unsafePath
+        }
+        return handle
     }
 
     public func fileURL(for entry: TorrentEntry) -> URL {
@@ -85,11 +108,11 @@ public final class PieceStore: @unchecked Sendable {
             guard fileStart < start + length, fileEnd > start else { continue }
             let s = max(start, fileStart)
             let e = min(start + length, fileEnd)
-            let chunk = Data(data[(s - start) ..< (e - start)])
-            guard let handle = FileHandle(forWritingAtPath: fileURL(for: entry).path) else { return false }
+            let chunk = data.dropFirst(s - start).prefix(e - s)
+            guard let handle = try? openEntry(entry, flags: O_WRONLY) else { return false }
             do {
                 try handle.seek(toOffset: UInt64(s - fileStart))
-                try handle.write(contentsOf: Data(chunk))
+                try handle.write(contentsOf: chunk)
             } catch { return false }
             try? handle.close()
             written += e - s
@@ -113,15 +136,15 @@ public final class PieceStore: @unchecked Sendable {
             let local = s - fileStart
             let count = e - s
             guard count > 0, local >= 0 else { return nil }
-            guard let chunk = readFileRange(fileURL(for: entry), offset: local, count: count) else { return nil }
+            guard let chunk = readFileRange(entry, offset: local, count: count) else { return nil }
             out.append(chunk)
         }
         return out.count == length ? out : nil
     }
 
     /// Liest genau `count` Bytes. Ein kurzer Read (Datei kürzer als im Torrent) ist nil, kein Trap.
-    private func readFileRange(_ url: URL, offset: Int, count: Int) -> Data? {
-        guard offset >= 0, count > 0, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+    private func readFileRange(_ entry: TorrentEntry, offset: Int, count: Int) -> Data? {
+        guard offset >= 0, count > 0, let handle = try? openEntry(entry, flags: O_RDONLY) else { return nil }
         defer { try? handle.close() }
         do {
             try handle.seek(toOffset: UInt64(offset))
@@ -146,7 +169,7 @@ public final class PieceStore: @unchecked Sendable {
 
     public func setValid(_ index: Int, _ value: Bool) {
         lock.lock(); defer { lock.unlock() }
-        guard index >= 0, index < bitset.count * 8, bit(index) != value else { return }
+        guard index >= 0, index < torrent.numberOfPieces, bit(index) != value else { return }
         if value { bitset[index / 8] |= (1 << (7 - index % 8)) }
         else { bitset[index / 8] &= ~(1 << (7 - index % 8)) }
         // Zähler mitführen: validatedCount lief sonst bei jedem Block über alle Pieces.
@@ -215,7 +238,7 @@ public final class PieceStore: @unchecked Sendable {
 
     public func isPieceValid(_ index: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard index >= 0, index < bitset.count * 8 else { return false }
+        guard index >= 0, index < torrent.numberOfPieces else { return false }
         return bitset[index / 8] & (1 << (7 - index % 8)) != 0
     }
 
