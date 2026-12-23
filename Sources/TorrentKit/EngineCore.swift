@@ -446,20 +446,22 @@ actor EngineCore {
 
     // MARK: - Tracker
 
+    /// Jeder Tracker hat seinen eigenen Takt: zu häufige Anfragen führen zu Sperren.
     private func trackerLoop() async {
+        var last: [URL: (at: Date, result: TrackerClient.Result)] = [:]
         while running {
-            var ok = false
-            var gotPeers = false
-            var interval: TimeInterval = 300
             var urls = torrent.trackerURLs
             if settings.allowPublicTrackers && !NetworkPolicy.shared.anonymous && !torrent.isPrivate {
                 for extra in Self.publicTrackers where !urls.contains(extra) { urls.append(extra) }
             }
             let event: String? = completedAnnounced ? nil : (startedAnnounced ? nil : "started")
             for url in urls {
+                if let l = last[url], Date().timeIntervalSince(l.at) < l.result.wait(needsPeers: peers.isEmpty && !isComplete) { continue }
+                last[url] = (Date(), .init(peers: [], interval: 60, failureReason: nil)) // gilt, falls der Announce scheitert
                 let key = url.absoluteString
                 let scheme = url.scheme?.lowercased()
                 guard scheme == "http" || scheme == "https" || scheme == "udp" else {
+                    last[url]?.result.interval = 86_400 // wird sich nicht ändern
                     trackerStates[key] = TrackerStatus(url: key, status: String(localized: "Schema \(scheme ?? "?") nicht unterstützt", bundle: .main), ok: false, peers: 0, lastAnnounce: nil)
                     log(String(localized: "Tracker \(key): Schema \(scheme ?? "?") nicht unterstützt", bundle: .main))
                     continue
@@ -470,6 +472,7 @@ actor EngineCore {
                     let res = try await TrackerClient.announce(
                         url: url, infoHash: torrent.infoHash, peerID: peerID, port: port,
                         uploaded: uploadedBytes, downloaded: downloadedBytes, left: left, event: event)
+                    last[url] = (Date(), res)
                     if let failure = res.failureReason {
                         trackerStates[key] = TrackerStatus(url: key, status: failure, ok: false, peers: 0, lastAnnounce: Date())
                         log(String(localized: "Tracker \(url.host ?? ""): \(failure)", bundle: .main))
@@ -478,30 +481,13 @@ actor EngineCore {
                     log(String(localized: "Tracker \(url.host ?? ""): \(res.peers.count) Peers, Intervall \(Int(res.interval))s", bundle: .main))
                     trackerStates[key] = TrackerStatus(url: key, status: String(localized: "Aktiv · Intervall \(Int(res.interval)) s", bundle: .main), ok: true, peers: res.peers.count, lastAnnounce: Date())
                     addCandidates(res.peers)
-                    ok = true
-                    if !res.peers.isEmpty { gotPeers = true }
-                    interval = min(interval, max(15, res.interval))
                 } catch {
                     trackerStates[key] = TrackerStatus(url: key, status: error.localizedDescription, ok: false, peers: 0, lastAnnounce: Date())
                     log(String(localized: "Tracker \(url.host ?? ""): \(error.localizedDescription)", bundle: .main))
                 }
             }
             if event == "started" { startedAnnounced = true }
-            if !ok { interval = 60 }
-            // Stirbt der einzige Peer sofort (alter Port, VPN-Reset), nicht die ganze Intervallzeit warten.
-            var left = interval
-            var hurried = false
-            while running && left > 0 {
-                try? await Task.sleep(for: .seconds(min(5, left)))
-                left -= 5
-                if gotPeers && peers.isEmpty && !isComplete && left > 10 {
-                    if !hurried {
-                        log(String(localized: "Keine verbundenen Peers, nächster Announce in 10s", bundle: .main))
-                        hurried = true
-                    }
-                    left = 10
-                }
-            }
+            try? await Task.sleep(for: .seconds(5))
         }
     }
 

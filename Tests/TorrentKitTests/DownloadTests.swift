@@ -729,6 +729,33 @@ final class PrivacyTests: XCTestCase {
         XCTAssertTrue(TorrentEngine.makePeerID().starts(with: Data("-MT0001-".utf8)))
     }
 
+    func testTrackerFailureAndIntervals() async throws {
+        func announce(_ reply: [String: Any]) async throws -> TrackerClient.Result {
+            let (fd, port) = try Loopback.bind()
+            defer { Darwin.close(fd) }
+            let body = try BB.encode(reply)
+            let server = Task.detached {
+                let c = try Loopback.accept(fd, timeout: 5)
+                defer { Darwin.close(c) }
+                var request = Data() // ganz lesen, sonst sendet close() einen Reset
+                while request.range(of: Data("\r\n\r\n".utf8)) == nil { request += try Loopback.readSome(c, timeout: 3) }
+                try Loopback.writeAll(c, Data("HTTP/1.1 200 OK\r\n\r\n".utf8) + body)
+            }
+            let r = try await TrackerClient.announce(url: URL(string: "http://127.0.0.1:\(port)/a")!, infoHash: Data(count: 20),
+                peerID: Data(count: 20), port: 1, uploaded: 0, downloaded: 0, left: 1, event: nil)
+            try await server.value
+            return r
+        }
+        let failed = try await announce(["failure reason": "passkey ungültig"])
+        XCTAssertEqual(failed.failureReason, "passkey ungültig")
+
+        let plain = try await announce(["interval": 3195, "peers": Data()])
+        XCTAssertEqual(plain.wait(needsPeers: false), 3195)
+        XCTAssertEqual(plain.wait(needsPeers: true), 300)
+        let strict = try await announce(["interval": 3195, "min interval": 900, "peers": Data()])
+        XCTAssertEqual(strict.wait(needsPeers: true), 900)
+    }
+
     /// Eigener HTTP-Client: Redirect, Chunked-Antwort, kein User-Agent.
     func testHTTPClientFollowsRedirectAndDecodesChunks() async throws {
         let (fd, port) = try Loopback.bind()

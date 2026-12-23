@@ -8,6 +8,13 @@ public struct TrackerClient {
         public var peers: [PeerAddress]
         public var interval: TimeInterval
         public var failureReason: String?
+        public var minInterval: TimeInterval = 0
+
+        /// Wartezeit bis zum nächsten Announce. Ohne Peers früher, aber höchstens alle 5 min und nie unter `min interval`.
+        func wait(needsPeers: Bool) -> TimeInterval {
+            let regular = max(15, interval, minInterval)
+            return needsPeers ? min(regular, max(300, minInterval)) : regular
+        }
     }
 
     /// Ruft einen Tracker an. `info_hash` und `peer_id` gehen als rohe 20 Bytes in die Query.
@@ -58,7 +65,7 @@ public struct TrackerClient {
 
         // Normal: bencoded Dict. Fallback: HTTP-Text ("flood", "No peers", peer-Liste).
         if let root = try? BB.decodeTolerant(data), let dict = root as? [String: Any] {
-            if let failure = BB.string(dict["failure_reason"]) {
+            if let failure = BB.string(dict["failure reason"]) {
                 return Result(peers: [], interval: 120, failureReason: failure)
             }
             let interval = TimeInterval(UInt32(clamping: BB.int(dict["interval"]) ?? 300))
@@ -82,7 +89,8 @@ public struct TrackerClient {
                     }
                 }
             }
-            return Result(peers: peers, interval: interval, failureReason: nil)
+            return Result(peers: peers, interval: interval, failureReason: nil,
+                          minInterval: TimeInterval(UInt32(clamping: BB.int(dict["min interval"]) ?? 0)))
         }
 
         // Text-Antwort.

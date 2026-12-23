@@ -1388,17 +1388,6 @@
         }
       }
     },
-    "Keine verbundenen Peers, nächster Announce in 10s" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No connected peers, next announce in 10 s"
-          }
-        }
-      }
-    },
     "Lädt" : {
       "extractionState" : "manual",
       "localizations" : {

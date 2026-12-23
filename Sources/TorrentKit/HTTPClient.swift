@@ -73,13 +73,14 @@ public enum HTTPClient {
                 case .ready:
                     conn.send(content: payload, completion: .contentProcessed { err in if let err { box.fail(err) } })
                     receive(conn, box)
-                case .failed(let e): box.fail(e)
+                case .failed(let e): box.end(e)
                 case .waiting(let e): box.fail(e) // z. B. Schnittstelle weg: nicht ewig warten
                 default: break
                 }
             }
-            conn.start(queue: .global())
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { box.fail(URLError(.timedOut)) }
+            let queue = DispatchQueue(label: "HTTPClient") // seriell: Status und Empfang teilen sich box.data
+            conn.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) { box.fail(URLError(.timedOut)) }
         }
         return try parse(raw)
     }
@@ -90,6 +91,9 @@ public enum HTTPClient {
         var data = Data()
         init(_ c: CheckedContinuation<Data, Error>) { cont = c }
         func fail(_ e: Error) { finish { $0.resume(throwing: e) } }
+        /// Reset statt sauberem Ende: eine nachweislich vollständige Antwort trotzdem annehmen.
+        /// Der Abbruch kommt mal über den Empfang, mal zuerst über den Verbindungsstatus.
+        func end(_ e: Error) { if HTTPClient.isCompleteResponse(data) { done() } else { fail(e) } }
         func done() { let d = data; finish { $0.resume(returning: d) } }
         private func finish(_ f: (CheckedContinuation<Data, Error>) -> Void) {
             lock.lock(); let c = cont; cont = nil; lock.unlock()
@@ -101,11 +105,7 @@ public enum HTTPClient {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, isComplete, error in
             if let data { box.data.append(data) }
             if box.data.count > maxBytes { box.fail(HTTPError(message: String(localized: "Antwort zu groß", bundle: .main))); return }
-            if let error {
-                // Reset statt sauberem Ende: eine nachweislich vollständige Antwort trotzdem annehmen.
-                if isCompleteResponse(box.data) { box.done() } else { box.fail(error) }
-                return
-            }
+            if let error { box.end(error); return }
             if isComplete { box.done(); return }
             receive(conn, box)
         }
